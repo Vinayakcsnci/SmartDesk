@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartDesk — System Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 15px; scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0A0F1E;
+      color: #E2E8F0;
+      line-height: 1.6;
+    }
+    :root {
+      --navy: #0A0F1E; --navy-mid: #0D1526; --navy-card: #111827;
+      --navy-light: #1a2744; --border: #1E2D4A;
+      --blue: #00D4FF; --purple: #7B2FBE; --green: #00E676;
+      --amber: #FFB300; --red: #FF4757; --text-muted: #64748B; --text-sub: #94A3B8;
+    }
+    a { color: inherit; text-decoration: none; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--navy); }
+    ::-webkit-scrollbar-thumb { background: var(--navy-light); border-radius: 3px; }
+
+    /* NAV */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      background: rgba(10,15,30,0.9); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem; height: 60px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav-logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.1rem; }
+    .logo-icon { width: 28px; height: 28px; background: linear-gradient(135deg, var(--blue), var(--purple)); border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: 700; color: #fff; }
+    .nav-links { display: flex; gap: 2rem; list-style: none; }
+    .nav-links a { font-size: 0.875rem; color: var(--text-sub); font-weight: 500; transition: color 0.2s; }
+    .nav-links a:hover, .nav-links a.active { color: var(--blue); }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 0.5rem 1.25rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s; }
+    .btn-primary { background: linear-gradient(135deg, var(--blue), #0099DD); color: #0A0F1E; font-weight: 700; }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,212,255,0.3); }
+
+    /* PAGE */
+    .page-header {
+      padding: 7rem 2rem 3rem;
+      background: radial-gradient(ellipse 80% 50% at 50% 30%, rgba(0,212,255,0.05) 0%, transparent 60%);
+      text-align: center;
+      position: relative;
+    }
+    .page-header::before {
+      content: '';
+      position: absolute; inset: 0;
+      background-image: linear-gradient(rgba(0,212,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,212,255,0.025) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+    }
+    .page-label { display: inline-flex; align-items: center; gap: 8px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--blue); margin-bottom: 1rem; }
+    .page-title { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800; letter-spacing: -1.5px; margin-bottom: 1rem; }
+    .page-sub { color: var(--text-sub); font-size: 1.05rem; max-width: 600px; margin: 0 auto; line-height: 1.7; }
+
+    main { max-width: 1300px; margin: 0 auto; padding: 2rem; }
+
+    /* SECTION */
+    .arch-section { margin-bottom: 4rem; }
+    .arch-section-title {
+      font-size: 1.2rem; font-weight: 700; margin-bottom: 1.5rem;
+      display: flex; align-items: center; gap: 0.75rem;
+    }
+    .arch-section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* FULL DIAGRAM */
+    .full-diagram {
+      background: var(--navy-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem;
+      position: relative; overflow: hidden;
+    }
+    .full-diagram::before {
+      content: '';
+      position: absolute; inset: 0;
+      background-image: linear-gradient(rgba(0,212,255,0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(0,212,255,0.015) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* LAYER */
+    .layer-block {
+      margin-bottom: 0;
+      position: relative;
+    }
+    .layer-header {
+      display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;
+    }
+    .layer-title {
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 2px; padding: 4px 14px; border-radius: 100px;
+    }
+    .lt-ingestion { background: rgba(0,212,255,0.1); color: var(--blue); border: 1px solid rgba(0,212,255,0.2); }
+    .lt-queue    { background: rgba(255,179,0,0.1); color: var(--amber); border: 1px solid rgba(255,179,0,0.2); }
+    .lt-ai       { background: rgba(123,47,190,0.1); color: #C084FC; border: 1px solid rgba(123,47,190,0.2); }
+    .lt-data     { background: rgba(0,230,118,0.1); color: var(--green); border: 1px solid rgba(0,230,118,0.2); }
+    .lt-output   { background: rgba(0,212,255,0.08); color: var(--blue); border: 1px solid rgba(0,212,255,0.15); }
+
+    .layer-desc { font-size: 0.78rem; color: var(--text-muted); }
+
+    .nodes-row {
+      display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;
+    }
+    .node {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 1rem 1.25rem;
+      min-width: 110px; flex: 1;
+      text-align: center; position: relative;
+      cursor: pointer; transition: all 0.25s;
+    }
+    .node:hover { transform: translateY(-3px); border-color: var(--blue); background: rgba(0,212,255,0.04); }
+    .node .n-icon { font-size: 1.5rem; margin-bottom: 0.4rem; display: block; }
+    .node .n-name { font-size: 0.82rem; font-weight: 600; margin-bottom: 0.2rem; }
+    .node .n-sub  { font-size: 0.68rem; color: var(--text-muted); }
+    .node .n-badge {
+      position: absolute; top: -8px; right: -8px;
+      font-size: 0.6rem; font-weight: 700; padding: 2px 6px;
+      border-radius: 100px; text-transform: uppercase;
+    }
+    .nb-new { background: var(--green); color: var(--navy); }
+    .nb-ml  { background: var(--purple); color: #fff; }
+    .nb-ai  { background: var(--blue); color: var(--navy); }
+
+    /* Colored node borders */
+    .n-blue   { border-color: rgba(0,212,255,0.25); }
+    .n-purple { border-color: rgba(123,47,190,0.25); }
+    .n-green  { border-color: rgba(0,230,118,0.25); }
+    .n-amber  { border-color: rgba(255,179,0,0.25); }
+    .n-red    { border-color: rgba(255,71,87,0.25); }
+
+    /* ARROW ROW */
+    .arrow-row {
+      display: flex; justify-content: center; align-items: center;
+      gap: 0.5rem; padding: 0.5rem 0;
+    }
+    .arrow-line {
+      width: 80px; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+    }
+    .arrow-icon {
+      font-size: 1.2rem; color: var(--blue);
+      animation: bounce-arrow 2s ease-in-out infinite;
+    }
+    .arrow-label { font-size: 0.68rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+    @keyframes bounce-arrow {
+      0%, 100% { transform: translateY(0); opacity: 0.6; }
+      50% { transform: translateY(4px); opacity: 1; }
+    }
+
+    /* DIVIDER */
+    .layer-divider {
+      height: 1px; background: var(--border); margin: 1.5rem 0;
+      position: relative;
+    }
+    .layer-divider::after {
+      content: attr(data-flow);
+      position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
+      background: var(--navy-card); padding: 0 0.75rem;
+      font-size: 0.68rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* MODULE DETAIL CARDS */
+    .modules-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem;
+    }
+    .module-card {
+      background: var(--navy-card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+    }
+    .module-header {
+      padding: 1.25rem; display: flex; align-items: flex-start; gap: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .module-icon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+    .mi-blue   { background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.2); }
+    .mi-purple { background: rgba(123,47,190,0.1); border: 1px solid rgba(123,47,190,0.2); }
+    .mi-amber  { background: rgba(255,179,0,0.1); border: 1px solid rgba(255,179,0,0.2); }
+    .mi-green  { background: rgba(0,230,118,0.1); border: 1px solid rgba(0,230,118,0.2); }
+    .mi-red    { background: rgba(255,71,87,0.1); border: 1px solid rgba(255,71,87,0.2); }
+    .module-num { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-muted); margin-bottom: 2px; }
+    .module-name { font-size: 0.95rem; font-weight: 700; margin-bottom: 2px; }
+    .module-tech { font-size: 0.72rem; color: var(--text-muted); }
+    .module-body { padding: 1.25rem; }
+    .module-body p { font-size: 0.82rem; color: var(--text-sub); line-height: 1.65; margin-bottom: 1rem; }
+    .spec-list { list-style: none; }
+    .spec-list li {
+      font-size: 0.78rem; color: var(--text-muted); padding: 0.3rem 0;
+      border-bottom: 1px solid rgba(30,45,74,0.4);
+      display: flex; gap: 6px; align-items: flex-start;
+    }
+    .spec-list li:last-child { border-bottom: none; }
+    .spec-list li::before { content: '›'; color: var(--blue); flex-shrink: 0; }
+
+    /* TECH STACK */
+    .tech-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;
+    }
+    .tech-card {
+      background: var(--navy-card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1.25rem;
+      transition: all 0.2s;
+    }
+    .tech-card:hover { border-color: rgba(0,212,255,0.3); transform: translateY(-2px); }
+    .tech-card-layer { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 0.75rem; }
+    .tech-card-name { font-size: 0.95rem; font-weight: 700; margin-bottom: 0.25rem; font-family: 'JetBrains Mono', monospace; color: var(--blue); }
+    .tech-card-role { font-size: 0.78rem; color: var(--text-sub); }
+
+    /* DATA FLOW TABLE */
+    .flow-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .flow-table th {
+      text-align: left; padding: 0.75rem 1rem;
+      background: rgba(0,212,255,0.04); border-bottom: 1px solid var(--border);
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted);
+    }
+    .flow-table td { padding: 0.75rem 1rem; border-bottom: 1px solid rgba(30,45,74,0.4); color: var(--text-sub); vertical-align: top; }
+    .flow-table tr:last-child td { border-bottom: none; }
+    .flow-table tr:hover td { background: rgba(0,212,255,0.02); }
+    .flow-table .mono { font-family: 'JetBrains Mono', monospace; color: var(--blue); font-size: 0.78rem; }
+
+    footer { text-align: center; padding: 3rem 2rem; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.82rem; }
+    footer a { color: var(--blue); }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-logo"><div class="logo-icon">SD</div> Smart<span style="color:var(--blue)">Desk</span></div>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="index.html#features">Features</a></li>
+      <li><a href="architecture.html" class="active">Architecture</a></li>
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li><a href="docs/business-case.html">Business Case</a></li>
+    </ul>
+    <a href="dashboard.html" class="btn btn-primary">View Dashboard</a>
+  </nav>
+
+  <div class="page-header">
+    <div class="page-label">&#127760; System Architecture</div>
+    <h1 class="page-title">How SmartDesk Works<br/>Under the Hood</h1>
+    <p class="page-sub">A microservices architecture designed for enterprise scale, fault tolerance, and real-time AI processing of 50,000+ tickets per day.</p>
+  </div>
+
+  <main>
+
+    <!-- FULL DIAGRAM -->
+    <div class="arch-section">
+      <h2 class="arch-section-title">End-to-End Data Flow Diagram</h2>
+      <div class="full-diagram">
+
+        <!-- Layer 1: Ingestion -->
+        <div class="layer-block">
+          <div class="layer-header">
+            <span class="layer-title lt-ingestion">Layer 1 &mdash; Multi-Channel Ingestion</span>
+            <span class="layer-desc">All ticket sources flow into a unified ingestion API</span>
+          </div>
+          <div class="nodes-row">
+            <div class="node n-blue">
+              <span class="n-icon">&#128172;</span>
+              <div class="n-name">Slack Bot</div>
+              <div class="n-sub">OAuth 2.0 / Events API</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128101;</span>
+              <div class="n-name">MS Teams</div>
+              <div class="n-sub">Graph API / Webhooks</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#9993;</span>
+              <div class="n-name">Email</div>
+              <div class="n-sub">IMAP / SMTP / MIME</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#127758;</span>
+              <div class="n-name">Web Portal</div>
+              <div class="n-sub">REST API / React SPA</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128241;</span>
+              <div class="n-name">Mobile App</div>
+              <div class="n-sub">GraphQL / Push Notif.</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128279;</span>
+              <div class="n-name">API / Webhook</div>
+              <div class="n-sub">External integrations</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-divider" data-flow="&#8595; Normalised JSON payloads via Ingestion Gateway &#8595;"></div>
+
+        <!-- Layer 2: Queue -->
+        <div class="layer-block">
+          <div class="layer-header">
+            <span class="layer-title lt-queue">Layer 2 &mdash; Message Queue & Pre-Processing</span>
+            <span class="layer-desc">Async event streaming, deduplication, PII scrubbing</span>
+          </div>
+          <div class="nodes-row">
+            <div class="node n-amber">
+              <span class="n-icon">&#9889;</span>
+              <div class="n-name">Redis Streams</div>
+              <div class="n-sub">Event queue / Pub-Sub</div>
+              <span class="n-badge nb-new">Core</span>
+            </div>
+            <div class="node n-amber">
+              <span class="n-icon">&#128195;</span>
+              <div class="n-name">Pre-processor</div>
+              <div class="n-sub">Dedup / PII strip / Lang detect</div>
+            </div>
+            <div class="node n-amber">
+              <span class="n-icon">&#128196;</span>
+              <div class="n-name">Schema Validator</div>
+              <div class="n-sub">JSON Schema / Type coerce</div>
+            </div>
+            <div class="node n-amber">
+              <span class="n-icon">&#128197;</span>
+              <div class="n-name">Rate Limiter</div>
+              <div class="n-sub">Token bucket / DDoS protect</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-divider" data-flow="&#8595; Validated events dispatched to AI Processing Engine &#8595;"></div>
+
+        <!-- Layer 3: AI -->
+        <div class="layer-block">
+          <div class="layer-header">
+            <span class="layer-title lt-ai">Layer 3 &mdash; AI Processing Engine (5 Modules)</span>
+            <span class="layer-desc">Parallel ML inference &lt;3s end-to-end</span>
+          </div>
+          <div class="nodes-row">
+            <div class="node n-purple">
+              <span class="n-icon">&#129302;</span>
+              <div class="n-name">Classifier</div>
+              <div class="n-sub">BERT + Fine-tuned</div>
+              <span class="n-badge nb-ml">ML</span>
+            </div>
+            <div class="node n-purple">
+              <span class="n-icon">&#128172;</span>
+              <div class="n-name">Chatbot</div>
+              <div class="n-sub">Claude API + RAG</div>
+              <span class="n-badge nb-ai">AI</span>
+            </div>
+            <div class="node n-purple">
+              <span class="n-icon">&#128200;</span>
+              <div class="n-name">Predictor</div>
+              <div class="n-sub">LSTM + Isolation Forest</div>
+              <span class="n-badge nb-ml">ML</span>
+            </div>
+            <div class="node n-purple">
+              <span class="n-icon">&#128269;</span>
+              <div class="n-name">Semantic KB</div>
+              <div class="n-sub">Embeddings + Pinecone</div>
+              <span class="n-badge nb-ai">AI</span>
+            </div>
+            <div class="node n-purple">
+              <span class="n-icon">&#128308;</span>
+              <div class="n-name">Sentiment</div>
+              <div class="n-sub">RoBERTa Fine-tuned</div>
+              <span class="n-badge nb-ml">ML</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-divider" data-flow="&#8595; Enriched ticket objects written to data layer &#8595;"></div>
+
+        <!-- Layer 4: Data -->
+        <div class="layer-block">
+          <div class="layer-header">
+            <span class="layer-title lt-data">Layer 4 &mdash; Persistent Data Layer</span>
+            <span class="layer-desc">Multi-store architecture: relational + cache + vector + object</span>
+          </div>
+          <div class="nodes-row">
+            <div class="node n-green">
+              <span class="n-icon">&#128451;</span>
+              <div class="n-name">PostgreSQL</div>
+              <div class="n-sub">Tickets / Users / Assets</div>
+            </div>
+            <div class="node n-green">
+              <span class="n-icon">&#9889;</span>
+              <div class="n-name">Redis</div>
+              <div class="n-sub">Session cache / Queues</div>
+            </div>
+            <div class="node n-green">
+              <span class="n-icon">&#128202;</span>
+              <div class="n-name">Pinecone</div>
+              <div class="n-sub">Vector store / KB search</div>
+            </div>
+            <div class="node n-green">
+              <span class="n-icon">&#128190;</span>
+              <div class="n-name">AWS S3</div>
+              <div class="n-sub">Attachments / Exports</div>
+            </div>
+            <div class="node n-green">
+              <span class="n-icon">&#128196;</span>
+              <div class="n-name">Elasticsearch</div>
+              <div class="n-sub">Full-text search / Audit logs</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="layer-divider" data-flow="&#8595; Real-time updates via WebSocket / SSE &#8595;"></div>
+
+        <!-- Layer 5: Output -->
+        <div class="layer-block">
+          <div class="layer-header">
+            <span class="layer-title lt-output">Layer 5 &mdash; Output & Delivery Layer</span>
+            <span class="layer-desc">Agent UIs, dashboards, notifications, and integrations</span>
+          </div>
+          <div class="nodes-row">
+            <div class="node n-blue">
+              <span class="n-icon">&#128084;</span>
+              <div class="n-name">Agent Inbox</div>
+              <div class="n-sub">React / WebSocket</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128293;</span>
+              <div class="n-name">Manager Dash</div>
+              <div class="n-sub">React / Charts.js</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#127381;</span>
+              <div class="n-name">Chatbot UI</div>
+              <div class="n-sub">React + WebSocket</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128276;</span>
+              <div class="n-name">Alert System</div>
+              <div class="n-sub">PagerDuty / Slack / Email</div>
+            </div>
+            <div class="node n-blue">
+              <span class="n-icon">&#128202;</span>
+              <div class="n-name">Analytics API</div>
+              <div class="n-sub">REST / GraphQL export</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 5 AI MODULE DETAILS -->
+    <div class="arch-section">
+      <h2 class="arch-section-title">The 5 AI Modules — Technical Specifications</h2>
+      <div class="modules-grid">
+
+        <div class="module-card">
+          <div class="module-header">
+            <div class="module-icon mi-blue">&#129302;</div>
+            <div>
+              <div class="module-num">MODULE 01</div>
+              <div class="module-name">Intelligent Ticket Classification</div>
+              <div class="module-tech">BERT-base-uncased + Custom Head + FastAPI</div>
+            </div>
+          </div>
+          <div class="module-body">
+            <p>A two-stage classification pipeline: first a BERT encoder generates contextual embeddings, then a custom dense head predicts category (L1/L2) and priority simultaneously. Fine-tuned on 2.1M historical IT tickets across 140 enterprise clients.</p>
+            <ul class="spec-list">
+              <li>Input: raw ticket text, submitter metadata, device info</li>
+              <li>L1 categories: Network, Software, Hardware, Access, Security, Facilities</li>
+              <li>L2 subcategories: 87 fine-grained labels</li>
+              <li>Latency: &lt;2.3s P99 inference time</li>
+              <li>Accuracy: 92-97% (varies by category)</li>
+              <li>Model size: 440MB, served via TorchServe</li>
+              <li>Retraining: weekly batch fine-tune on new labels</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="module-card">
+          <div class="module-header">
+            <div class="module-icon mi-purple">&#128172;</div>
+            <div>
+              <div class="module-num">MODULE 02</div>
+              <div class="module-name">AI Chatbot Deflection Engine</div>
+              <div class="module-tech">Claude API + RAG + LangChain + WebSocket</div>
+            </div>
+          </div>
+          <div class="module-body">
+            <p>LLM-powered conversational agent using Retrieval-Augmented Generation. Queries Pinecone for relevant KB articles, constructs a context-aware system prompt, and streams responses. Tracks conversation state in Redis for multi-turn coherence.</p>
+            <ul class="spec-list">
+              <li>Model: Claude claude-sonnet-4-6 via Anthropic API</li>
+              <li>Context window: 200K tokens (full KB article injection)</li>
+              <li>KB retrieval: top-5 Pinecone results by cosine similarity</li>
+              <li>Deflection rate: 30-50% of incoming tickets</li>
+              <li>Channels: Slack, Teams, Web, Mobile, Email auto-reply</li>
+              <li>Escalation trigger: sentiment score &gt;0.7 or explicit request</li>
+              <li>CSAT: 4.1/5.0 average on AI-resolved tickets</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="module-card">
+          <div class="module-header">
+            <div class="module-icon mi-amber">&#128200;</div>
+            <div>
+              <div class="module-num">MODULE 03</div>
+              <div class="module-name">Predictive Maintenance & Anomaly Detection</div>
+              <div class="module-tech">LSTM + Isolation Forest + Prometheus + Grafana</div>
+            </div>
+          </div>
+          <div class="module-body">
+            <p>Continuous telemetry ingestion from SNMP, WMI, and SIEM feeds. An LSTM model predicts component failures from historical sensor trends; Isolation Forest flags statistical anomalies in real-time. Generates proactive maintenance tickets before users report issues.</p>
+            <ul class="spec-list">
+              <li>Telemetry sources: SNMP, WMI, Windows Event Log, SIEM</li>
+              <li>Metrics monitored: CPU, memory, disk I/O, network latency, error rates</li>
+              <li>LSTM look-back: 30-day rolling window, 5-min intervals</li>
+              <li>Prediction horizon: 24-72 hours ahead</li>
+              <li>False positive rate: &lt;5% (tunable threshold)</li>
+              <li>Anomaly types: hardware degradation, network congestion, license expiry</li>
+              <li>Alert delivery: PagerDuty + Slack + manager dashboard</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="module-card">
+          <div class="module-header">
+            <div class="module-icon mi-green">&#128269;</div>
+            <div>
+              <div class="module-num">MODULE 04</div>
+              <div class="module-name">Knowledge Base with Semantic Search</div>
+              <div class="module-tech">OpenAI text-embedding-3-small + Pinecone + Auto-Author</div>
+            </div>
+          </div>
+          <div class="module-body">
+            <p>All KB articles are embedded as 1,536-dimension vectors stored in Pinecone. Incoming ticket text is embedded at query time; nearest-neighbour search returns top-k articles ranked by cosine similarity. Auto-authoring generates draft KB articles from resolved ticket pairs.</p>
+            <ul class="spec-list">
+              <li>Embedding model: text-embedding-3-small (1,536 dims)</li>
+              <li>Vector store: Pinecone serverless, eu-west-1</li>
+              <li>Index size: up to 1M vectors per namespace</li>
+              <li>Query latency: &lt;80ms P99</li>
+              <li>Auto-author: Claude generates KB draft from resolved ticket + agent notes</li>
+              <li>Article lifecycle: Draft &rarr; Agent Review &rarr; Published &rarr; Archived</li>
+              <li>Staleness detection: cosine drift alerts after 90 days</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="module-card">
+          <div class="module-header">
+            <div class="module-icon mi-red">&#128308;</div>
+            <div>
+              <div class="module-num">MODULE 05</div>
+              <div class="module-name">Sentiment & Escalation Risk Detection</div>
+              <div class="module-tech">RoBERTa Fine-tuned + Rule Engine + Real-time WebSocket</div>
+            </div>
+          </div>
+          <div class="module-body">
+            <p>Every user message is scored for sentiment polarity and escalation probability. The model is fine-tuned on 180K labeled IT support interactions. Scores are combined with SLA countdown and ticket age in a composite risk formula that triggers real-time alerts.</p>
+            <ul class="spec-list">
+              <li>Base model: roberta-base fine-tuned on IT support corpus</li>
+              <li>Output: sentiment score [0-1], frustration class (low/med/high)</li>
+              <li>Escalation formula: 0.4×sentiment + 0.35×SLA_urgency + 0.25×ticket_age</li>
+              <li>Alert threshold: composite score &gt; 0.70</li>
+              <li>Update frequency: scored on every new message in real-time</li>
+              <li>Manager dashboard: live risk heat-map across all open tickets</li>
+              <li>Integration: pushes to Slack channel #escalation-alerts</li>
+            </ul>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TECH STACK -->
+    <div class="arch-section">
+      <h2 class="arch-section-title">Complete Technology Stack</h2>
+      <div class="tech-grid">
+        <div class="tech-card"><div class="tech-card-layer">Frontend</div><div class="tech-card-name">React 18</div><div class="tech-card-role">Agent & manager dashboards, web portal, chatbot widget</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Frontend</div><div class="tech-card-name">TypeScript</div><div class="tech-card-role">Type safety across all UI components</div></div>
+        <div class="tech-card"><div class="tech-card-layer">API Gateway</div><div class="tech-card-name">Node.js / Express</div><div class="tech-card-role">RESTful API, WebSocket server, Auth middleware</div></div>
+        <div class="tech-card"><div class="tech-card-layer">AI Inference</div><div class="tech-card-name">Python / FastAPI</div><div class="tech-card-role">ML model serving, inference endpoints</div></div>
+        <div class="tech-card"><div class="tech-card-layer">AI Models</div><div class="tech-card-name">PyTorch / HF</div><div class="tech-card-role">BERT, RoBERTa, LSTM model training & serving</div></div>
+        <div class="tech-card"><div class="tech-card-layer">LLM</div><div class="tech-card-name">Claude API</div><div class="tech-card-role">Chatbot deflection, KB auto-authoring, summarization</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Database</div><div class="tech-card-name">PostgreSQL 16</div><div class="tech-card-role">Primary relational store: tickets, users, assets, orgs</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Cache / Queue</div><div class="tech-card-name">Redis 7</div><div class="tech-card-role">Session store, rate limiting, Redis Streams event queue</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Vector DB</div><div class="tech-card-name">Pinecone</div><div class="tech-card-role">KB embeddings, semantic search, ticket similarity</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Search</div><div class="tech-card-name">Elasticsearch</div><div class="tech-card-role">Full-text search, audit logs, analytics aggregations</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Object Storage</div><div class="tech-card-name">AWS S3</div><div class="tech-card-role">Ticket attachments, model artifacts, exports</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Container</div><div class="tech-card-name">Docker / K8s</div><div class="tech-card-role">Containerised microservices, auto-scaling, rolling deploys</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Monitoring</div><div class="tech-card-name">Prometheus + Grafana</div><div class="tech-card-role">System metrics, ML model drift, SLA tracking</div></div>
+        <div class="tech-card"><div class="tech-card-layer">CI/CD</div><div class="tech-card-name">GitHub Actions</div><div class="tech-card-role">Automated tests, staging deploys, prod releases</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Auth</div><div class="tech-card-name">Auth0 / JWT</div><div class="tech-card-role">SSO, SAML, SCIM, RBAC, MFA enforcement</div></div>
+        <div class="tech-card"><div class="tech-card-layer">Alerts</div><div class="tech-card-name">PagerDuty</div><div class="tech-card-role">On-call routing, escalation policies, incident mgmt</div></div>
+      </div>
+    </div>
+
+    <!-- API ENDPOINTS -->
+    <div class="arch-section">
+      <h2 class="arch-section-title">Key API Endpoints</h2>
+      <div style="background:var(--navy-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+        <table class="flow-table">
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Endpoint</th>
+              <th>Description</th>
+              <th>Auth</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><span style="color:var(--green);font-weight:700;">POST</span></td><td class="mono">/api/v1/tickets</td><td>Create and immediately classify a new ticket</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--blue);font-weight:700;">GET</span></td><td class="mono">/api/v1/tickets/:id</td><td>Retrieve ticket with full AI enrichment data</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--amber);font-weight:700;">PATCH</span></td><td class="mono">/api/v1/tickets/:id</td><td>Update ticket status, assignee, or priority</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--green);font-weight:700;">POST</span></td><td class="mono">/api/v1/ai/classify</td><td>Run classification on raw text without creating ticket</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--green);font-weight:700;">POST</span></td><td class="mono">/api/v1/ai/sentiment</td><td>Score sentiment and escalation risk for text</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--blue);font-weight:700;">GET</span></td><td class="mono">/api/v1/kb/search?q=</td><td>Semantic KB search with vector similarity scores</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--green);font-weight:700;">POST</span></td><td class="mono">/api/v1/chat/message</td><td>Send message to AI chatbot, returns streamed response</td><td>Session Token</td></tr>
+            <tr><td><span style="color:var(--blue);font-weight:700;">GET</span></td><td class="mono">/api/v1/predictions/assets</td><td>Get predictive maintenance alerts for all assets</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--blue);font-weight:700;">GET</span></td><td class="mono">/api/v1/analytics/summary</td><td>KPI summary: MTTR, deflection rate, accuracy</td><td>Bearer JWT</td></tr>
+            <tr><td><span style="color:var(--blue);font-weight:700;">GET</span></td><td class="mono">/ws/tickets</td><td>WebSocket: real-time ticket updates and AI events</td><td>Bearer JWT</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- DATA FLOW TIMING -->
+    <div class="arch-section">
+      <h2 class="arch-section-title">End-to-End Processing Timeline</h2>
+      <div style="background:var(--navy-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+        <table class="flow-table">
+          <thead>
+            <tr><th>Stage</th><th>Component</th><th>Latency (P50)</th><th>Latency (P99)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Ingestion &amp; normalisation</td><td>Ingestion Gateway</td><td class="mono">50ms</td><td class="mono">120ms</td></tr>
+            <tr><td>Queue ingestion</td><td>Redis Streams</td><td class="mono">5ms</td><td class="mono">15ms</td></tr>
+            <tr><td>Pre-processing (PII strip, lang detect)</td><td>Pre-processor Service</td><td class="mono">80ms</td><td class="mono">200ms</td></tr>
+            <tr><td>ML classification inference</td><td>TorchServe / BERT</td><td class="mono">850ms</td><td class="mono">2,300ms</td></tr>
+            <tr><td>Sentiment scoring</td><td>RoBERTa FastAPI</td><td class="mono">320ms</td><td class="mono">700ms</td></tr>
+            <tr><td>KB vector search</td><td>Pinecone</td><td class="mono">40ms</td><td class="mono">80ms</td></tr>
+            <tr><td>DB write (ticket + enrichments)</td><td>PostgreSQL</td><td class="mono">15ms</td><td class="mono">45ms</td></tr>
+            <tr><td>Real-time push to agent UI</td><td>WebSocket Server</td><td class="mono">8ms</td><td class="mono">25ms</td></tr>
+            <tr><td><strong>Total end-to-end</strong></td><td>Full pipeline</td><td class="mono"><strong>1.4s</strong></td><td class="mono"><strong>3.5s</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <footer>
+    <p>SmartDesk Architecture &mdash; Built for enterprise scale | <a href="index.html">Landing Page</a> &bull; <a href="dashboard.html">Dashboard</a> &bull; <a href="docs/business-case.html">Business Case</a></p>
+  </footer>
+</body>
+</html>
